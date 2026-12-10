@@ -558,14 +558,16 @@ HTML_PAGE = """<!DOCTYPE html>
 
     <div class="card">
       <div class="sec-title">① ជ្រើសរើសវីដេអូ & API Key</div>
-      <div style="position:relative; overflow:hidden; border-radius:18px;">
-        <div class="file-box" id="fileLabel">📁 ចុចទីនេះដើម្បីជ្រើសរើសវីដេអូ (MP4, MKV, MOV)</div>
-        <input type="file" id="videoInput" onchange="window.__onVideoPicked(this)" style="position:absolute; inset:0; width:100%; height:100%; opacity:0.01; cursor:pointer; z-index:5;" />
-      </div>
-      <div style="position:relative; overflow:hidden; border-radius:999px; margin-top:8px;">
-        <button class="btn btn-cyan" id="pickBtn" type="button" style="margin-top:0;">➕ ជ្រើសរើសវីដេអូពីទូរស័ព្ទ</button>
-        <input type="file" id="videoInputBtn" onchange="window.__onVideoPicked(this)" style="position:absolute; inset:0; width:100%; height:100%; opacity:0.01; cursor:pointer; z-index:5;" />
-      </div>
+      <label for="videoInput" class="file-box" id="fileLabel" style="cursor:pointer; display:block; margin:0;">
+        📁 ចុចទីនេះដើម្បីជ្រើសរើសវីដេអូ (MP4, MKV, MOV)
+      </label>
+      <input
+        type="file"
+        id="videoInput"
+        name="video"
+        accept="video/*,video/mp4,video/x-matroska,video/quicktime,.mp4,.mkv,.mov,.webm"
+        style="width:100%; margin-top:8px; padding:10px; background:var(--elev); color:var(--text); border:1.5px solid var(--cyan); border-radius:16px; font-size:13px;"
+      />
       <video id="localSourcePreview" controls playsinline muted style="display:none; margin-top:10px; max-height:200px;"></video>
 
       <label for="licenseKeyInput">License Key (បើមានកំណត់ Key លើ Server / Firebase)</label>
@@ -648,45 +650,58 @@ HTML_PAGE = """<!DOCTYPE html>
 
 
 
-    let selectedBlob = null;
     let selectedFileName = "video.mp4";
 
-    window.__onVideoPicked = async function(inputEl) {
+    function bindVideoFile(f) {
+      if (!f) return;
+      selectedFile = f;
+      selectedFileName = f.name || "video.mp4";
+      const mb = (f.size / (1024 * 1024)).toFixed(1);
+      fileLabel.textContent = `🎬 ${selectedFileName} (${mb} MB)`;
+      statusBox.textContent = `✅ បានជ្រើសរើសវីដេអូ "${selectedFileName}" (${mb} MB) រួចរាល់! ចុច 'បកប្រែ និងបង្កើតវីដេអូ'។`;
       try {
-        const f = inputEl && inputEl.files && inputEl.files[0];
-        if (!f) {
-          statusBox.textContent = "⚠️ ទូរស័ព្ទមិនបានបញ្ជូនឯកសារចូលមកទេ សូមសាកល្បងរើសម្ដងទៀត (ឬបើកក្នុង Chrome)។";
-          return;
-        }
-        selectedFile = f;
-        selectedFileName = f.name || "video.mp4";
-        const mb = (f.size / (1024 * 1024)).toFixed(1);
-        fileLabel.textContent = `⏳ កំពុងអានឯកសារ: ${selectedFileName} (${mb} MB)...`;
-        statusBox.textContent = "⏳ កំពុងផ្ទុកវីដេអូចូលក្នុងអង្គចងចាំទូរស័ព្ទ...";
-
-        // Read into memory Blob immediately so Android content:// URI permission never expires
-        const buf = await f.arrayBuffer();
-        selectedBlob = new Blob([buf], { type: f.type || "video/mp4" });
-
-        fileLabel.textContent = `🎬 ${selectedFileName} (${mb} MB)`;
-        statusBox.textContent = "✅ វីដេអូបានចូលរួចរាល់! អាចចាក់មើលខាងលើ ឬចុច 'បកប្រែ និងបង្កើតវីដេអូ'។";
-
         const localVid = document.getElementById("localSourcePreview");
         if (localVid) {
-          localVid.src = URL.createObjectURL(selectedBlob);
+          localVid.src = URL.createObjectURL(f);
           localVid.style.display = "block";
         }
-      } catch (err) {
-        // Fallback if file is too large for arrayBuffer()
-        if (selectedFile) {
-          selectedBlob = selectedFile;
-          fileLabel.textContent = `🎬 ${selectedFileName}`;
-          statusBox.textContent = "✅ បានភ្ជាប់វីដេអូរួចរាល់! ចុច 'បកប្រែ និងបង្កើតវីដេអូ'។";
-        } else {
-          statusBox.textContent = "❌ មិនអាចអានឯកសារវីដេអូបាន៖ " + (err && err.message ? err.message : err);
-        }
+      } catch (e) {}
+    }
+
+    videoInput.addEventListener("change", function() {
+      const f = (this.files && this.files[0]) || null;
+      if (!f) {
+        statusBox.textContent = "⚠️ មិនទាន់ទទួលបានឯកសារទេ សូមចុចប៊ូតុង Choose File ខាងលើម្ដងទៀត។";
+        return;
       }
-    };
+      bindVideoFile(f);
+    });
+
+    function postFormWithProgress(url, formData, onProgress) {
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", url, true);
+        xhr.upload.onprogress = function(ev) {
+          if (ev.lengthComputable && typeof onProgress === "function") {
+            const pct = Math.min(100, Math.round((ev.loaded / ev.total) * 100));
+            onProgress(pct);
+          }
+        };
+        xhr.onload = function() {
+          let data = {};
+          try { data = JSON.parse(xhr.responseText || "{}"); } catch (e) {}
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve(data);
+          } else {
+            reject(new Error(data.error || ("Server Error " + xhr.status)));
+          }
+        };
+        xhr.onerror = function() {
+          reject(new Error("ការផ្ទុកវីដេអូទៅ Server ត្រូវបានកាត់ផ្ដាច់ (សូមពិនិត្យអ៊ីនធឺណិត ឬទំហំវីដេអូ)"));
+        };
+        xhr.send(formData);
+      });
+    }
 
     function setBusy(b) {
       runBtn.disabled = b;
@@ -694,16 +709,16 @@ HTML_PAGE = """<!DOCTYPE html>
     }
 
     runBtn.addEventListener("click", async () => {
-      const uploadPayload = selectedBlob || selectedFile;
-      if (!uploadPayload) {
-        statusBox.textContent = "⚠️ សូមជ្រើសរើសវីដេអូជាមុនសិន។";
+      const f = selectedFile || (videoInput.files && videoInput.files[0]);
+      if (!f) {
+        statusBox.textContent = "⚠️ សូមចុច Choose File ដើម្បីជ្រើសរើសវីដេអូជាមុនសិន។";
         return;
       }
       setBusy(true);
-      statusBox.textContent = "⚡ កំពុងផ្ទុកវីដេអូ និងបកប្រែជាភាសាខ្មែរ...";
+      statusBox.textContent = "📤 កំពុងផ្ទុកវីដេអូឡើង Server (0%)...";
       try {
         const fd = new FormData();
-        fd.append("video", uploadPayload, selectedFileName);
+        fd.append("video", f, f.name || selectedFileName);
         fd.append("api_key", document.getElementById("apiKeyInput").value.trim());
         fd.append("voice_id", document.getElementById("voiceSelect").value);
         fd.append("speed", document.getElementById("speedSelect").value);
@@ -711,9 +726,13 @@ HTML_PAGE = """<!DOCTYPE html>
         fd.append("logo_mode", document.getElementById("logoSelect").value);
         fd.append("license_key", document.getElementById("licenseKeyInput").value.trim());
 
-        const res = await fetch("/api/process", { method: "POST", body: fd });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "បរាជ័យក្នុងការដំណើរការ");
+        const data = await postFormWithProgress("/api/process", fd, (pct) => {
+          if (pct < 100) {
+            statusBox.textContent = `📤 កំពុងផ្ទុកវីដេអូឡើង Server (${pct}%)...`;
+          } else {
+            statusBox.textContent = "⚡ ផ្ទុកចប់ 100%! កំពុងបកប្រែខ្មែរ និងបង្កើតសំឡេង AI...";
+          }
+        });
 
         scriptArea.value = data.script || "";
         window.__lastSrt = data.srt || "";
@@ -735,8 +754,8 @@ HTML_PAGE = """<!DOCTYPE html>
     });
 
     rebuildBtn.addEventListener("click", async () => {
-      const uploadPayload = selectedBlob || selectedFile;
-      if (!uploadPayload) {
+      const f = selectedFile || (videoInput.files && videoInput.files[0]);
+      if (!f) {
         statusBox.textContent = "⚠️ សូមជ្រើសរើសវីដេអូជាមុនសិន។";
         return;
       }
@@ -746,19 +765,23 @@ HTML_PAGE = """<!DOCTYPE html>
         return;
       }
       setBusy(true);
-      statusBox.textContent = "🔊 កំពុងបង្កើតសំឡេងខ្មែរឡើងវិញពីអត្ថបទ...";
+      statusBox.textContent = "🔊 កំពុងផ្ទុក និងបង្កើតសំឡេងខ្មែរឡើងវិញ (0%)...";
       try {
         const fd = new FormData();
-        fd.append("video", uploadPayload, selectedFileName);
+        fd.append("video", f, f.name || selectedFileName);
         fd.append("script", txt);
         fd.append("voice_id", document.getElementById("voiceSelect").value);
         fd.append("speed", document.getElementById("speedSelect").value);
         fd.append("bg_mode", document.getElementById("bgSelect").value);
         fd.append("logo_mode", document.getElementById("logoSelect").value);
 
-        const res = await fetch("/api/rebuild", { method: "POST", body: fd });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "បរាជ័យក្នុងការបង្កើតសំឡេង");
+        const data = await postFormWithProgress("/api/rebuild", fd, (pct) => {
+          if (pct < 100) {
+            statusBox.textContent = `📤 កំពុងបញ្ជូនវីដេអូ (${pct}%)...`;
+          } else {
+            statusBox.textContent = "🔊 កំពុងផ្គុំសំឡេងខ្មែរថ្មីជាមួយវីដេអូ...";
+          }
+        });
 
         previewPlayer.src = data.video_url;
         previewPlayer.style.display = "block";
