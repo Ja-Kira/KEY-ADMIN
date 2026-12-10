@@ -1,0 +1,12 @@
+# របៀប Deploy "សម្រាយរឿង Mobile Studio" លើ Render
+
+កញ្ចប់នេះត្រូវបានរៀបចំរួចជាស្រេចជាមួយ **Dockerfile** (មានដំឡើង `ffmpeg` ស្រាប់) និង **`render.yaml`** ដើម្បីងាយស្រួល Deploy លើ **Render** និងបើកប្រើលើទូរស័ព្ទ។
+
+## ជំហាន Deploy លើ Render (Docker):
+1. ពន្លា ZIP ហើយ Upload ឯកសារទាំងអស់ទៅកាន់ **GitHub Repository** របស់អ្នក។
+2. ចូលទៅ **Render Dashboard** -> ចុច **New +** -> ជ្រើសរើស **Web Service**។
+3. ភ្ជាប់ GitHub Repo របស់អ្នក:
+   - **Runtime / Environment**: ជ្រើសរើស **Docker** (វានឹងអាន `Dockerfile` និង `render.yaml` ដោយស្វ័យប្រវត្តិ)។
+4. នៅផ្នែក **Environment Variables** ដាក់ Key:
+   - `GEMINI_API_KEY` = API Key របស់អ្នក (ឬបញ្ចូលផ្ទាល់លើផ្ទាំង Web ពេលបើកលើទូរស័ព្ទក៏បាន)។
+5. ចុច **Create Web Service** ហើយរង់ចាំ Build ចប់ រួចយក Link `.onrender.com` មកបើកលើ Browser ទូរស័ព្ទ។
