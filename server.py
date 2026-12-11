@@ -565,21 +565,17 @@ HTML_PAGE = """<!DOCTYPE html>
         type="file"
         id="videoInput"
         name="video"
-        accept="video/*,.mp4,.mkv,.mov,.webm,.avi"
+        onchange="window.__pickVideo && window.__pickVideo(this)"
         style="width:100%; margin-top:8px; padding:10px; background:var(--elev); color:var(--text); border:1.5px solid var(--cyan); border-radius:16px; font-size:13px;"
       />
 
-      <div id="pickedPreviewCard" style="display:none; margin-top:12px; background:var(--elev); border:1.5px solid var(--emerald); border-radius:20px; padding:12px;">
-        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
-          <span style="font-size:13px; font-weight:700; color:#6ee7b7;">🎬 ពិនិត្យវីដេអូដែលបានជ្រើសរើស</span>
-          <span id="videoMetaBadge" style="font-size:11px; background:#064e3b; color:#a7f3d0; padding:3px 9px; border-radius:999px;">កំពុងផ្ទុក...</span>
+      <div id="pickedPreviewCard" style="display:none; margin-top:10px; background:var(--elev); border:1.5px solid var(--emerald); border-radius:18px; padding:10px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <span style="font-size:12px; font-weight:700; color:#6ee7b7;">🎬 វីដេអូដែលបានជ្រើសរើស (ចុច Play ដើម្បីពិនិត្យ)</span>
+          <span id="pickedMetaBadge" style="font-size:11px; color:var(--pink-bright); background:var(--input); padding:2px 8px; border-radius:999px;"></span>
         </div>
-        <video id="localSourcePreview" controls playsinline preload="metadata" style="display:block; width:100%; border-radius:14px; background:#000; max-height:240px;"></video>
-        <div id="pickedFileInfo" style="font-size:12px; color:var(--text); margin-top:8px; line-height:1.5;"></div>
-        <div class="row-2" style="margin-top:8px;">
-          <button type="button" id="confirmVideoBtn" class="btn btn-emerald" style="margin-top:0; padding:10px 12px; font-size:13px;">✅ ត្រឹមត្រូវ · ទៅបកប្រែ</button>
-          <label for="videoInput" class="btn btn-cyan" style="margin-top:0; padding:10px 12px; font-size:13px; text-align:center; display:block;">🔄 រើសវីដេអូផ្សេង</label>
-        </div>
+        <video id="localSourcePreview" controls playsinline preload="metadata" style="display:block; width:100%; border-radius:14px; background:#000; max-height:240px; margin-top:4px;"></video>
+        <div id="pickedFileInfo" style="font-size:12px; color:var(--text); margin-top:6px; word-break:break-all;"></div>
       </div>
 
       <label for="licenseKeyInput">License Key (បើមានកំណត់ Key លើ Server / Firebase)</label>
@@ -663,14 +659,13 @@ HTML_PAGE = """<!DOCTYPE html>
 
 
     let selectedFileName = "video.mp4";
-    let localObjectUrl = null;
+    let localPreviewUrl = null;
 
-    function fmtSec(sec) {
-      if (!isFinite(sec) || sec <= 0) return "--:--";
-      const s = Math.floor(sec);
-      const m = Math.floor(s / 60);
-      const r = s % 60;
-      return String(m).padStart(2, "0") + ":" + String(r).padStart(2, "0");
+    function fmtDur(sec) {
+      if (!sec || !isFinite(sec)) return "";
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${s < 10 ? "0" : ""}${s}`;
     }
 
     function bindVideoFile(f) {
@@ -679,59 +674,67 @@ HTML_PAGE = """<!DOCTYPE html>
       selectedFileName = f.name || "video.mp4";
       const mb = (f.size / (1024 * 1024)).toFixed(1);
 
-      fileLabel.textContent = `🎬 ${selectedFileName} (${mb} MB)`;
-      statusBox.textContent = `✅ បានបញ្ចូលវីដេអូ "${selectedFileName}" (${mb} MB)។ សូមពិនិត្យវីដេអូខាងលើ រួចចុច 'បកប្រែ និងបង្កើតវីដេអូ'។`;
+      fileLabel.textContent = `✅ បានភ្ជាប់វីដេអូ: ${selectedFileName} (${mb} MB)`;
+      fileLabel.style.borderColor = "#10b981";
+      statusBox.textContent = `✅ វីដេអូ "${selectedFileName}" (${mb} MB) បានចូលរួចរាល់! សូមពិនិត្យវីដេអូខាងលើ រួចចុច 'បកប្រែ និងបង្កើតវីដេអូ'។`;
 
-      const previewCard = document.getElementById("pickedPreviewCard");
+      const card = document.getElementById("pickedPreviewCard");
       const localVid = document.getElementById("localSourcePreview");
-      const metaBadge = document.getElementById("videoMetaBadge");
-      const fileInfo = document.getElementById("pickedFileInfo");
+      const infoEl = document.getElementById("pickedFileInfo");
+      const badgeEl = document.getElementById("pickedMetaBadge");
 
-      if (previewCard) previewCard.style.display = "block";
-      if (metaBadge) metaBadge.textContent = `${mb} MB`;
-      if (fileInfo) fileInfo.textContent = `📄 ឈ្មោះ៖ ${selectedFileName} | ទំហំ៖ ${mb} MB`;
+      if (card) card.style.display = "block";
+      if (infoEl) infoEl.textContent = `📄 ឈ្មោះ៖ ${selectedFileName} · ទំហំ៖ ${mb} MB`;
+      if (badgeEl) badgeEl.textContent = `${mb} MB`;
 
-      if (localVid) {
-        try {
-          if (localObjectUrl) URL.revokeObjectURL(localObjectUrl);
-        } catch (e) {}
-        localObjectUrl = URL.createObjectURL(f);
-        localVid.src = localObjectUrl;
-        localVid.load();
-        localVid.onloadedmetadata = function() {
-          const durStr = fmtSec(localVid.duration);
-          const dimStr = (localVid.videoWidth && localVid.videoHeight)
-            ? `${localVid.videoWidth}x${localVid.videoHeight}`
-            : "";
-          if (metaBadge) metaBadge.textContent = `${durStr}${dimStr ? " · " + dimStr : ""}`;
-          if (fileInfo) {
-            fileInfo.textContent = `📄 ${selectedFileName} • រយៈពេល ${durStr} • ទំហំ ${mb} MB${dimStr ? " (" + dimStr + ")" : ""}`;
-          }
-          try {
-            if (localVid.currentTime < 0.1 && localVid.duration > 0.2) {
-              localVid.currentTime = 0.1;
-            }
-          } catch (e) {}
-        };
+      try {
+        if (localPreviewUrl) {
+          URL.revokeObjectURL(localPreviewUrl);
+        }
+        localPreviewUrl = URL.createObjectURL(f);
+        if (localVid) {
+          localVid.onloadedmetadata = function() {
+            const dStr = fmtDur(localVid.duration);
+            const resStr = (localVid.videoWidth && localVid.videoHeight)
+              ? `${localVid.videoWidth}x${localVid.videoHeight}`
+              : "";
+            const parts = [dStr ? `⏱️ ${dStr}` : "", resStr ? `📐 ${resStr}` : "", `${mb} MB`].filter(Boolean);
+            if (badgeEl) badgeEl.textContent = parts.join(" · ");
+          };
+          localVid.src = localPreviewUrl;
+          localVid.load();
+        }
+      } catch (e) {
+        if (infoEl) infoEl.textContent += " (ត្រៀមរួចរាល់សម្រាប់បកប្រែ)";
       }
     }
 
-    videoInput.addEventListener("change", function() {
-      const f = (this.files && this.files[0]) || null;
+    window.__pickVideo = function(el) {
+      const f = (el && el.files && el.files[0]) || null;
       if (!f) {
-        statusBox.textContent = "⚠️ មិនទាន់ទទួលបានឯកសារទេ សូមចុច Choose File ខាងលើម្ដងទៀត។";
+        statusBox.textContent = "⚠️ មិនទាន់ទទួលបានឯកសារទេ សូមចុចប៊ូតុង Choose File ខាងលើម្ដងទៀត។";
         return;
       }
       bindVideoFile(f);
-    });
+    };
 
-    const confirmVideoBtn = document.getElementById("confirmVideoBtn");
-    if (confirmVideoBtn) {
-      confirmVideoBtn.addEventListener("click", function() {
-        runBtn.scrollIntoView({ behavior: "smooth", block: "center" });
-        statusBox.textContent = "✅ បានបញ្ជាក់វីដេអូត្រឹមត្រូវ! ចុចប៊ូតុង '✦ បកប្រែ និងបង្កើតវីដេអូ' ខាងក្រោម។";
-      });
+    let lastSeenFileRef = null;
+    function syncVideoInputNow() {
+      const f = (videoInput && videoInput.files && videoInput.files[0]) || null;
+      if (f && f !== lastSeenFileRef) {
+        lastSeenFileRef = f;
+        bindVideoFile(f);
+      }
+      return f;
     }
+
+    videoInput.addEventListener("change", function() { syncVideoInputNow(); window.__pickVideo(this); });
+    videoInput.addEventListener("input", function() { syncVideoInputNow(); window.__pickVideo(this); });
+    window.addEventListener("focus", function() { setTimeout(syncVideoInputNow, 150); });
+    document.addEventListener("visibilitychange", function() {
+      if (!document.hidden) setTimeout(syncVideoInputNow, 150);
+    });
+    setInterval(syncVideoInputNow, 400);
 
     function postFormWithProgress(url, formData, onProgress) {
       return new Promise((resolve, reject) => {
@@ -765,10 +768,13 @@ HTML_PAGE = """<!DOCTYPE html>
     }
 
     runBtn.addEventListener("click", async () => {
-      const f = selectedFile || (videoInput.files && videoInput.files[0]);
+      const f = syncVideoInputNow() || selectedFile || (videoInput.files && videoInput.files[0]);
       if (!f) {
         statusBox.textContent = "⚠️ សូមចុច Choose File ដើម្បីជ្រើសរើសវីដេអូជាមុនសិន។";
         return;
+      }
+      if (!selectedFile) {
+        bindVideoFile(f);
       }
       setBusy(true);
       statusBox.textContent = "📤 កំពុងផ្ទុកវីដេអូឡើង Server (0%)...";
@@ -810,10 +816,13 @@ HTML_PAGE = """<!DOCTYPE html>
     });
 
     rebuildBtn.addEventListener("click", async () => {
-      const f = selectedFile || (videoInput.files && videoInput.files[0]);
+      const f = syncVideoInputNow() || selectedFile || (videoInput.files && videoInput.files[0]);
       if (!f) {
         statusBox.textContent = "⚠️ សូមជ្រើសរើសវីដេអូជាមុនសិន។";
         return;
+      }
+      if (!selectedFile) {
+        bindVideoFile(f);
       }
       const txt = scriptArea.value.trim();
       if (!txt) {
